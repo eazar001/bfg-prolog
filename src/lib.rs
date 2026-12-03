@@ -861,7 +861,7 @@ pub fn find_solutions(solvent_args: &[Term], other_args: &[Term]) -> Bindings {
             return if chars.len() < 3 {
                 false
             } else {
-                chars[0] == '_' && chars[1] == 'H' && chars[2] != '0' && chars[2].is_ascii_digit()
+                chars[0] == '_' && chars[1] == 'H' && chars[2].is_ascii_digit()
             };
         }
 
@@ -1016,12 +1016,10 @@ mod tests {
 
     #[test]
     fn test_exercise_2_4() {
-        let mut machine = Machine::new();
         let parser = parser::ExpressionParser::new();
         let query = parser.parse("p(f(X), h(Y, f(a)), Y).").unwrap();
         let program = parser.parse("p(Z, h(Z, W), f(W)).").unwrap();
 
-        println!("query: {:?}\nprogram: {:?}", query, program);
         let mut query_allocation = TermMap::new();
         let mut query_set = TermSet::new();
         let mut program_allocation = TermMap::new();
@@ -1072,77 +1070,16 @@ mod tests {
 
     #[test]
     fn test_exercise_2_5() {
-        let mut machine = Machine::new();
-        let parser = parser::ExpressionParser::new();
-        let query = parser.parse("p(f(X), h(Y, f(a)), Y).").unwrap();
-        let program = parser.parse("p(Z, h(Z, W), f(W)).").unwrap();
-
-        let mut query_allocation = TermMap::new();
-        let mut query_set = TermSet::new();
-        let mut program_allocation = TermMap::new();
-        let mut program_set = TermSet::new();
-
-        let query_instructions = compile_query(
-            &query.structuralize().unwrap(),
-            &mut query_allocation,
-            &mut query_set,
-        );
-        let program_instructions = compile_fact(
-            &program.structuralize().unwrap(),
-            &mut program_allocation,
-            &mut program_set,
+        let (failed, bindings) = run_compiled_query_then_fact(
+            "p(f(X), h(Y, f(a)), Y).",
+            "p(Z, h(Z, W), f(W)).",
+            &["X", "Y"],
+            &["Z", "W"],
         );
 
-        machine.push_instructions(&CodeType::Query(Functor::from("p/3")), &query_instructions);
-        machine.push_instructions(&CodeType::Fact(Functor::from("p/3")), &program_instructions);
-        machine.execute(&CodeType::Query(Functor::from("p/3")));
-        machine.execute(&CodeType::Fact(Functor::from("p/3")));
-
-        let query_tree = query.structuralize().unwrap();
-        let program_tree = program.structuralize().unwrap();
-        let query_args = &query_tree.args;
-        let program_args = &program_tree.args;
-        let program_args_unbound = program_args.clone();
-
-        let program_args: Vec<_> = program_args
-            .iter()
-            .map(|t| {
-                if !program_allocation.contains_key(t) {
-                    t.clone()
-                } else {
-                    let mut s = show_cell(&machine, Register(*program_allocation.get(t).unwrap()));
-                    s.push_str(".");
-                    Term::Structure(parser.parse(&s).unwrap().structuralize().unwrap())
-                }
-            })
-            .collect();
-
-        let query_bindings = find_solutions(&query_args, &program_args);
-        let mut query_bindings: Vec<_> = query_bindings.iter().collect();
-        query_bindings.sort();
-        let query_bindings: Vec<_> = query_bindings
-            .iter()
-            .map(|(var, term)| format!("{} = {}", var, term))
-            .collect();
-
-        assert!(!machine.fail);
-
-        let expected_query_bindings = vec!["X = f(a)", "Y = f(f(a))"];
-        let expected_program_bindings = vec!["W = f(a)", "Z = f(f(a))"];
-
-        assert_eq!(&expected_query_bindings, &query_bindings);
-
-        let program_bindings = find_solutions(&program_args_unbound, &program_args);
-        let mut program_bindings: Vec<_> = program_bindings.iter().collect();
-        program_bindings.sort();
-        let program_bindings: Vec<_> = program_bindings
-            .iter()
-            .map(|(var, term)| format!("{} = {}", var, term))
-            .collect();
-
-        assert_eq!(expected_program_bindings, program_bindings);
-
-        println!("{:?}\n{:?}", query_bindings, program_bindings);
+        // Exercise 2.5: the MGU of Exercise 2.3 must be reproduced.
+        assert!(!failed);
+        assert_eq!(bindings, exercise_2_3_mgu());
     }
 
     #[test]
@@ -1193,79 +1130,185 @@ mod tests {
         assert_eq!(&program_instructions, &expected_program_instructions);
     }
 
+    // TODO: this currently runs the L0 code emitted by compile_query/compile_fact.
+    // Once compile_query emits L1 code, it must run the Exercise 2.8 (L1) code via
+    // `call` instead, which also means loading the fact before the query executes.
     #[test]
     fn test_exercise_2_9() {
-        let parser = parser::ExpressionParser::new();
-        let query = parser.parse("p(f(X), h(Y, f(a)), Y).").unwrap();
-        let program = parser.parse("p(Z, h(Z, W), f(W)).").unwrap();
+        let (failed, bindings) = run_compiled_query_then_fact(
+            "p(f(X), h(Y, f(a)), Y).",
+            "p(Z, h(Z, W), f(W)).",
+            &["X", "Y"],
+            &["Z", "W"],
+        );
+
+        assert!(!failed);
+        assert_eq!(bindings, exercise_2_3_mgu());
+    }
+
+    #[test]
+    fn test_exercise_2_6() {
         let mut machine = Machine::new();
-        let mut query_allocation = TermMap::new();
-        let mut program_allocation = TermMap::new();
-        let mut query_set = TermSet::new();
-        let mut program_set = TermSet::new();
+        let instructions = figure_2_9_instructions();
+        let (call, building) = instructions.split_last().unwrap();
 
-        let query_instructions = compile_query(
-            &query.structuralize().unwrap(),
-            &mut query_allocation,
-            &mut query_set,
-        );
-        let program_instructions = compile_fact(
-            &program.structuralize().unwrap(),
-            &mut program_allocation,
-            &mut program_set,
-        );
+        assert_eq!(*call, Instruction::Call(Functor::from("p/3")));
 
-        machine.push_instructions(&CodeType::Query(Functor::from("p/3")), &query_instructions);
-        machine.push_instructions(&CodeType::Fact(Functor::from("p/3")), &program_instructions);
-        machine.execute(&CodeType::Query(Functor::from("p/3")));
-        machine.execute(&CodeType::Fact(Functor::from("p/3")));
+        for instruction in building {
+            machine.execute_instruction(instruction);
+        }
 
-        let query_tree = query.structuralize().unwrap();
-        let program_tree = program.structuralize().unwrap();
-        let query_args = &query_tree.args;
-        let program_args = &program_tree.args;
-        let program_args_unbound = program_args.clone();
-
-        let program_args: Vec<_> = program_args
-            .iter()
-            .map(|t| {
-                if !program_allocation.contains_key(t) {
-                    t.clone()
-                } else {
-                    let mut s = show_cell(&machine, Register(*program_allocation.get(t).unwrap()));
-                    s.push_str(".");
-                    Term::Structure(parser.parse(&s).unwrap().structuralize().unwrap())
-                }
-            })
-            .collect();
-
-        let query_bindings = find_solutions(&query_args, &program_args);
-        let mut query_bindings: Vec<_> = query_bindings.iter().collect();
-        query_bindings.sort();
-        let query_bindings: Vec<_> = query_bindings
-            .iter()
-            .map(|(var, term)| format!("{} = {}", var, term))
-            .collect();
+        // Hand trace of Figure 2.9 (instruction semantics of Figure 2.8), H starting at 0:
+        //   put_variable X4 A1    heap[0] = REF 0;              X4 = A1 = REF 0
+        //   put_structure h/2 A2  heap[1] = STR 2, heap[2] = h/2; A2 = STR 2
+        //   set_value X4          heap[3] = REF 0
+        //   set_variable X5       heap[4] = REF 4;              X5 = REF 4
+        //   put_structure f/1 A3  heap[5] = STR 6, heap[6] = f/1; A3 = STR 6
+        //   set_value X5          heap[7] = REF 4
+        // A1's variable (_H0) is h's first argument; h's second argument (_H4) is f's
+        // argument. These are the arguments Z, h(Z, W), f(W) of Figure 2.1's term,
+        // without the outer p/3, which L1 passes in argument registers instead.
+        let show = |i| show_cell(&machine, Register(X(i)));
 
         assert!(!machine.fail);
+        assert_eq!("_H0", show(1));
+        assert_eq!("h(_H0, _H4)", show(2));
+        assert_eq!("f(_H4)", show(3));
+    }
 
-        let expected_query_bindings = vec!["X = f(a)", "Y = f(f(a))"];
-        let expected_program_bindings = vec!["W = f(a)", "Z = f(f(a))"];
+    #[test]
+    fn test_exercise_2_7() {
+        let mut machine = Machine::new();
+        let query = CodeType::Query(Functor::from("p/3"));
+        let fact = CodeType::Fact(Functor::from("p/3"));
 
-        assert_eq!(&expected_query_bindings, &query_bindings);
+        machine.push_instructions(&query, &figure_2_9_instructions());
+        machine.push_instructions(&fact, &figure_2_10_instructions());
+        machine.execute(&query);
 
-        let program_bindings = find_solutions(&program_args_unbound, &program_args);
-        let mut program_bindings: Vec<_> = program_bindings.iter().collect();
-        program_bindings.sort();
-        let program_bindings: Vec<_> = program_bindings
-            .iter()
-            .map(|(var, term)| format!("{} = {}", var, term))
-            .collect();
+        // Z and W live in X4 and X5, which the fact code reuses for X and Y.
+        let z = machine.deref(Register(X(4)));
+        let w = machine.deref(Register(X(5)));
 
-        assert_eq!(expected_program_bindings, program_bindings);
+        machine.execute(&fact);
+
+        let x = machine.deref(Register(X(4)));
+        let y = machine.deref(Register(X(5)));
+        let show = |store| show_cell(&machine, store);
+
+        // Hand trace of Figure 2.10 after Figure 2.9 (heap as in test_exercise_2_6, H = 8):
+        //   get_structure f/1 A1  A1 -> heap[0] unbound: heap[8] = STR 9, heap[9] = f/1,
+        //                         bind heap[0] = STR 9; write mode
+        //   unify_variable X4     heap[10] = REF 10; X4 = REF 10                  (X)
+        //   get_structure h/2 A2  A2 = STR 2 matches h/2: S = 3; read mode
+        //   unify_variable X5     X5 = heap[3] = REF 0                            (Y)
+        //   unify_variable X6     X6 = heap[4] = REF 4
+        //   get_value X5 A3       unify heap[0] = f(heap[10]) with STR 6 = f(heap[7]):
+        //                         heap[10] and heap[4] are unbound, bind heap[10] = REF 4
+        //   get_structure f/1 X6  X6 -> heap[4] unbound: heap[11] = STR 12, heap[12] = f/1,
+        //                         bind heap[4] = STR 12; write mode
+        //   unify_variable X7     heap[13] = REF 13; X7 = REF 13
+        //   get_structure a/0 X7  X7 -> heap[13] unbound: heap[14] = STR 15, heap[15] = a/0,
+        //                         bind heap[13] = STR 15
+        // So W = heap[4] = f(a), X = heap[10] -> heap[4] = f(a),
+        // Z = heap[0] = f(heap[10]) = f(f(a)), Y = heap[0] = f(f(a)).
+        assert!(!machine.fail);
+        assert_eq!("W = f(a)", format!("W = {}", show(w)));
+        assert_eq!("X = f(a)", format!("X = {}", show(x)));
+        assert_eq!("Y = f(f(a))", format!("Y = {}", show(y)));
+        assert_eq!("Z = f(f(a))", format!("Z = {}", show(z)));
     }
 
     // utility test functions
+
+    // Compiles an L0 query and fact, runs them, and renders the bindings of
+    // `query_vars` (read after the query) and `fact_vars` (read after the fact).
+    // Returns whether the machine failed, and the bindings in argument order.
+    fn run_compiled_query_then_fact(
+        query: &str,
+        fact: &str,
+        query_vars: &[&str],
+        fact_vars: &[&str],
+    ) -> (bool, Vec<String>) {
+        let parser = parser::ExpressionParser::new();
+        let query = parser.parse(query).unwrap().structuralize().unwrap();
+        let fact = parser.parse(fact).unwrap().structuralize().unwrap();
+        let functor = Functor(query.name.clone(), query.arity);
+        let mut query_allocation = TermMap::new();
+        let mut program_allocation = TermMap::new();
+        let query_instructions = compile_query(&query, &mut query_allocation, &mut TermSet::new());
+        let program_instructions =
+            compile_fact(&fact, &mut program_allocation, &mut TermSet::new());
+        let mut machine = Machine::new();
+
+        // L0 code has no call/proceed, so execute runs to the end of the code area.
+        // Loading the fact only after the query has run keeps the two apart.
+        machine.push_instructions(&CodeType::Query(functor.clone()), &query_instructions);
+        machine.execute(&CodeType::Query(functor.clone()));
+
+        // The fact code overwrites X registers, so deref the query variables first.
+        let query_bindings = deref_vars(&machine, &query_allocation, query_vars);
+
+        machine.push_instructions(&CodeType::Fact(functor.clone()), &program_instructions);
+        machine.execute(&CodeType::Fact(functor));
+
+        let fact_bindings = deref_vars(&machine, &program_allocation, fact_vars);
+        let bindings = query_bindings
+            .into_iter()
+            .chain(fact_bindings)
+            .map(|(var, store)| format!("{} = {}", var, show_cell(&machine, store)))
+            .collect();
+
+        (machine.fail, bindings)
+    }
+
+    // Derefs the register allocated to each named variable.
+    fn deref_vars<'a>(
+        machine: &Machine,
+        allocation: &TermMap,
+        vars: &[&'a str],
+    ) -> Vec<(&'a str, Store)> {
+        vars.iter()
+            .map(|&var| {
+                let register = allocation[&Term::Var(Var(var.to_string()))];
+                (var, machine.deref(Register(register)))
+            })
+            .collect()
+    }
+
+    // Exercise 2.3: MGU of p(Z, h(Z, W), f(W)) and p(f(X), h(Y, f(a)), Y).
+    fn exercise_2_3_mgu() -> Vec<&'static str> {
+        vec!["X = f(a)", "Y = f(f(a))", "Z = f(f(a))", "W = f(a)"]
+    }
+
+    // Figure 2.9: Argument registers for L1 query ?- p(Z, h(Z, W), f(W)).
+    fn figure_2_9_instructions() -> Instructions {
+        vec![
+            Instruction::PutVariable(X(4), X(1)),
+            Instruction::PutStructure(Functor::from("h/2"), X(2)),
+            Instruction::SetValue(X(4)),
+            Instruction::SetVariable(X(5)),
+            Instruction::PutStructure(Functor::from("f/1"), X(3)),
+            Instruction::SetValue(X(5)),
+            Instruction::Call(Functor::from("p/3")),
+        ]
+    }
+
+    // Figure 2.10: Argument registers for L1 fact p(f(X), h(Y, f(a)), Y).
+    fn figure_2_10_instructions() -> Instructions {
+        vec![
+            Instruction::GetStructure(Functor::from("f/1"), X(1)),
+            Instruction::UnifyVariable(X(4)),
+            Instruction::GetStructure(Functor::from("h/2"), X(2)),
+            Instruction::UnifyVariable(X(5)),
+            Instruction::UnifyVariable(X(6)),
+            Instruction::GetValue(X(5), X(3)),
+            Instruction::GetStructure(Functor::from("f/1"), X(6)),
+            Instruction::UnifyVariable(X(7)),
+            Instruction::GetStructure(Functor::from("a/0"), X(7)),
+            Instruction::Proceed,
+        ]
+    }
 
     // Figure 2.3: Compiled code for L0 query ?- p(Z, h(Z, W), f(W)).
     fn figure_2_3_instructions() -> Instructions {
