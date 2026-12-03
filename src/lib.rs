@@ -358,20 +358,20 @@ impl Machine {
         let mut address = address;
 
         loop {
-            let (cell, a) = match address {
-                HeapAddr(addr) => (&self.heap[addr], addr),
+            let (cell, a, is_reg) = match address {
+                HeapAddr(addr) => (&self.heap[addr], addr, false),
                 Register(r) => {
                     let addr = r.address();
                     let e = &format!("Illegal access: register {:?}, does not exist", addr);
                     let c = self.get_register(r).expect(e);
 
-                    (c, addr)
+                    (c, addr, true)
                 }
             };
 
             match cell {
                 // keep following the reference chain
-                Ref(value) if *value != a => address = HeapAddr(*value),
+                Ref(value) if is_reg || *value != a => address = HeapAddr(*value),
                 Ref(_) | Str(_) | Func(_) => return address,
             }
         }
@@ -1217,6 +1217,29 @@ mod tests {
         assert_eq!("X = f(a)", format!("X = {}", show(x)));
         assert_eq!("Y = f(f(a))", format!("Y = {}", show(y)));
         assert_eq!("Z = f(f(a))", format!("Z = {}", show(z)));
+    }
+
+    // Figure 2.5: deref must always follow a REF held in a register. A register is never
+    // itself an unbound variable; only a heap cell <REF a> stored at address a is. Figure 2.3
+    // leaves X2 = <REF 2> (Z at HEAP[2]), so register index and heap address coincide.
+    #[test]
+    fn test_deref_follows_register_ref_matching_register_index() {
+        let mut machine = Machine::new();
+
+        for instruction in &figure_2_3_instructions() {
+            machine.execute_instruction(instruction);
+        }
+
+        assert_eq!(machine.get_x(2), Some(&Ref(2)));
+        assert_eq!(machine.deref(Register(X(2))), HeapAddr(2));
+
+        // Bind Z = a, then match b/0 against Z: Figure 2.6's get_structure must fail.
+        machine.execute_instruction(&Instruction::GetStructure(Functor::from("a/0"), X(2)));
+        assert!(!machine.fail);
+        assert_eq!(machine.deref(Register(X(2))), HeapAddr(2));
+
+        machine.execute_instruction(&Instruction::GetStructure(Functor::from("b/0"), X(2)));
+        assert!(machine.fail);
     }
 
     // utility test functions
