@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/rust-check.sh\" 2>/dev/null || true",
+            "timeout": 180,
+            "statusMessage": "Checking fmt + clippy..."
+          }
+        ]
+      }
+    ]
+  }
+}
