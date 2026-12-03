@@ -30,7 +30,6 @@ a different skill or invoke one directly.
 - Run a single test with `cargo test --lib tests::test_exercise_2_4`.
 - **`test_exercise_2_8` is an expected WIP failure.** It encodes the L1 target (argument registers, `PutValue`, `Call`) while `compile_query` still emits L0 code. Don't "fix" the test to match current output. CI skips it with `--skip` in `.github/workflows/ci.yml`. Remove the skip once it passes.
 - CI (GitHub Actions) fails on `cargo fmt --check`, clippy errors or test failures. Clippy warnings don't fail it. Keep the tree `cargo fmt`-clean.
-- On this Windows machine, freshly built test binaries are sometimes blocked by Application Control (`os error 4551`). Retry before treating it as a real failure.
 - `tests/query_tests.rs` (unused imports only) is intentionally left as is. Don't fill it in or delete it.
 
 ## Code conventions
