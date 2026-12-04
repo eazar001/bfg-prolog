@@ -981,7 +981,8 @@ mod tests {
         assert!(!machine.fail);
         assert_eq!(machine.heap, exercise_2_2_mutated_heap_representation());
 
-        let x = format!("X = {}", show_cell(&machine, HeapAddr(10)));
+        // Exercise 2.2: dereferenced bindings from aX (HEAP[4]) and aY (HEAP[15]).
+        let x = format!("X = {}", show_cell(&machine, HeapAddr(4)));
         let y = format!("Y = {}", show_cell(&machine, HeapAddr(15)));
 
         assert_eq!("X = b", x);
