@@ -1084,6 +1084,75 @@ mod tests {
     }
 
     #[test]
+    fn test_exercise_2_6() {
+        let mut machine = Machine::new();
+        let instructions = figure_2_9_instructions();
+        let (call, building) = instructions.split_last().unwrap();
+
+        assert_eq!(*call, Instruction::Call(Functor::from("p/3")));
+
+        for instruction in building {
+            machine.execute_instruction(instruction);
+        }
+
+        assert!(!machine.fail);
+        assert_eq!(machine.heap, figure_2_9_heap_representation());
+        assert_eq!(machine.registers.h, 8);
+
+        // Exercise 2.6: the same representation as the M0 code of Figure 2.3 (Figure 2.1),
+        // minus the outer p/3, which L1 passes in argument registers instead. The layout
+        // differs from Figure 2.1, so compare the terms A1-A3 hold: Z, h(Z, W), f(W).
+        let show = |i| show_cell(&machine, Register(X(i)));
+
+        assert_eq!("_H0", show(1));
+        assert_eq!("h(_H0, _H4)", show(2));
+        assert_eq!("f(_H4)", show(3));
+    }
+
+    #[test]
+    fn test_exercise_2_7() {
+        let mut machine = Machine::new();
+        let query = CodeType::Query(Functor::from("p/3"));
+        let fact = CodeType::Fact(Functor::from("p/3"));
+
+        machine.push_instructions(&query, &figure_2_9_instructions());
+        machine.push_instructions(&fact, &figure_2_10_instructions());
+        machine.execute(&query);
+
+        // Z and W live in X4 and X5, which the fact code reuses for X and Y.
+        let z = machine.deref(Register(X(4)));
+        let w = machine.deref(Register(X(5)));
+
+        machine.execute(&fact);
+
+        let x = machine.deref(Register(X(4)));
+        let y = machine.deref(Register(X(5)));
+        let show = |store| show_cell(&machine, store);
+
+        // Hand trace of Figure 2.10 after Figure 2.9 (heap as in test_exercise_2_6, H = 8):
+        //   get_structure f/1 A1  A1 -> heap[0] unbound: heap[8] = STR 9, heap[9] = f/1,
+        //                         bind heap[0] = STR 9; write mode
+        //   unify_variable X4     heap[10] = REF 10; X4 = REF 10                  (X)
+        //   get_structure h/2 A2  A2 = STR 2 matches h/2: S = 3; read mode
+        //   unify_variable X5     X5 = heap[3] = REF 0                            (Y)
+        //   unify_variable X6     X6 = heap[4] = REF 4
+        //   get_value X5 A3       unify heap[0] = f(heap[10]) with STR 6 = f(heap[7]):
+        //                         heap[10] and heap[4] are unbound, bind heap[10] = REF 4
+        //   get_structure f/1 X6  X6 -> heap[4] unbound: heap[11] = STR 12, heap[12] = f/1,
+        //                         bind heap[4] = STR 12; write mode
+        //   unify_variable X7     heap[13] = REF 13; X7 = REF 13
+        //   get_structure a/0 X7  X7 -> heap[13] unbound: heap[14] = STR 15, heap[15] = a/0,
+        //                         bind heap[13] = STR 15
+        // So W = heap[4] = f(a), X = heap[10] -> heap[4] = f(a),
+        // Z = heap[0] = f(heap[10]) = f(f(a)), Y = heap[0] = f(f(a)).
+        assert!(!machine.fail);
+        assert_eq!("W = f(a)", format!("W = {}", show(w)));
+        assert_eq!("X = f(a)", format!("X = {}", show(x)));
+        assert_eq!("Y = f(f(a))", format!("Y = {}", show(y)));
+        assert_eq!("Z = f(f(a))", format!("Z = {}", show(z)));
+    }
+
+    #[test]
     fn test_exercise_2_8() {
         let parser = parser::ExpressionParser::new();
         let q = parser.parse("p(f(X), h(Y, f(a)), Y).").unwrap();
@@ -1145,79 +1214,6 @@ mod tests {
 
         assert!(!failed);
         assert_eq!(bindings, exercise_2_3_mgu());
-    }
-
-    #[test]
-    fn test_exercise_2_6() {
-        let mut machine = Machine::new();
-        let instructions = figure_2_9_instructions();
-        let (call, building) = instructions.split_last().unwrap();
-
-        assert_eq!(*call, Instruction::Call(Functor::from("p/3")));
-
-        for instruction in building {
-            machine.execute_instruction(instruction);
-        }
-
-        // Hand trace of Figure 2.9 (instruction semantics of Figure 2.8), H starting at 0:
-        //   put_variable X4 A1    heap[0] = REF 0;              X4 = A1 = REF 0
-        //   put_structure h/2 A2  heap[1] = STR 2, heap[2] = h/2; A2 = STR 2
-        //   set_value X4          heap[3] = REF 0
-        //   set_variable X5       heap[4] = REF 4;              X5 = REF 4
-        //   put_structure f/1 A3  heap[5] = STR 6, heap[6] = f/1; A3 = STR 6
-        //   set_value X5          heap[7] = REF 4
-        // A1's variable (_H0) is h's first argument; h's second argument (_H4) is f's
-        // argument. These are the arguments Z, h(Z, W), f(W) of Figure 2.1's term,
-        // without the outer p/3, which L1 passes in argument registers instead.
-        let show = |i| show_cell(&machine, Register(X(i)));
-
-        assert!(!machine.fail);
-        assert_eq!("_H0", show(1));
-        assert_eq!("h(_H0, _H4)", show(2));
-        assert_eq!("f(_H4)", show(3));
-    }
-
-    #[test]
-    fn test_exercise_2_7() {
-        let mut machine = Machine::new();
-        let query = CodeType::Query(Functor::from("p/3"));
-        let fact = CodeType::Fact(Functor::from("p/3"));
-
-        machine.push_instructions(&query, &figure_2_9_instructions());
-        machine.push_instructions(&fact, &figure_2_10_instructions());
-        machine.execute(&query);
-
-        // Z and W live in X4 and X5, which the fact code reuses for X and Y.
-        let z = machine.deref(Register(X(4)));
-        let w = machine.deref(Register(X(5)));
-
-        machine.execute(&fact);
-
-        let x = machine.deref(Register(X(4)));
-        let y = machine.deref(Register(X(5)));
-        let show = |store| show_cell(&machine, store);
-
-        // Hand trace of Figure 2.10 after Figure 2.9 (heap as in test_exercise_2_6, H = 8):
-        //   get_structure f/1 A1  A1 -> heap[0] unbound: heap[8] = STR 9, heap[9] = f/1,
-        //                         bind heap[0] = STR 9; write mode
-        //   unify_variable X4     heap[10] = REF 10; X4 = REF 10                  (X)
-        //   get_structure h/2 A2  A2 = STR 2 matches h/2: S = 3; read mode
-        //   unify_variable X5     X5 = heap[3] = REF 0                            (Y)
-        //   unify_variable X6     X6 = heap[4] = REF 4
-        //   get_value X5 A3       unify heap[0] = f(heap[10]) with STR 6 = f(heap[7]):
-        //                         heap[10] and heap[4] are unbound, bind heap[10] = REF 4
-        //   get_structure f/1 X6  X6 -> heap[4] unbound: heap[11] = STR 12, heap[12] = f/1,
-        //                         bind heap[4] = STR 12; write mode
-        //   unify_variable X7     heap[13] = REF 13; X7 = REF 13
-        //   get_structure a/0 X7  X7 -> heap[13] unbound: heap[14] = STR 15, heap[15] = a/0,
-        //                         bind heap[13] = STR 15
-        // So W = heap[4] = f(a), X = heap[10] -> heap[4] = f(a),
-        // Z = heap[0] = f(heap[10]) = f(f(a)), Y = heap[0] = f(f(a)).
-        assert!(!machine.fail);
-        assert_eq!("W = f(a)", format!("W = {}", show(w)));
-        assert_eq!("X = f(a)", format!("X = {}", show(x)));
-        assert_eq!("Y = f(f(a))", format!("Y = {}", show(y)));
-        assert_eq!("Z = f(f(a))", format!("Z = {}", show(z)));
     }
 
     // Figure 2.5: deref must always follow a REF held in a register. A register is never
@@ -1425,6 +1421,27 @@ mod tests {
             Ref(2),
             Str(1),
             Str(5),
+        ]
+    }
+
+    // Figure 2.9: Heap after the L1 query ?- p(Z, h(Z, W), f(W)), H starting at 0.
+    // Hand-traced with the semantics of Figure 2.8 (put_variable) and Figure 2.2:
+    //   put_variable X4 A1    heap[0] = REF 0;                 X4 = A1 = REF 0
+    //   put_structure h/2 A2  heap[1] = STR 2, heap[2] = h/2;  A2 = STR 2
+    //   set_value X4          heap[3] = REF 0
+    //   set_variable X5       heap[4] = REF 4;                 X5 = REF 4
+    //   put_structure f/1 A3  heap[5] = STR 6, heap[6] = f/1;  A3 = STR 6
+    //   set_value X5          heap[7] = REF 4
+    fn figure_2_9_heap_representation() -> Vec<Cell> {
+        vec![
+            Ref(0),
+            Str(2),
+            Func(Functor::from("h/2")),
+            Ref(0),
+            Ref(4),
+            Str(6),
+            Func(Functor::from("f/1")),
+            Ref(4),
         ]
     }
 }
